@@ -1,0 +1,15 @@
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+
+# Node / Next.js
+frontend/node_modules/
+frontend/.next/
+.env*
+
+# Large CAD & generated 3D artifacts
+samples/*.step
+samples/*.stp
+samples/*.glb
+frontend/public/models/*.glb
