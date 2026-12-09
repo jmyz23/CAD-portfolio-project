@@ -1,0 +1,28 @@
+{
+  "assemblyId": "demo",
+  "title": "Demo",
+  "summary": "A 3-part assembly comprising Base Plate, Mounting Bracket, Shaft Pin.",
+  "designIntent": "The component layout organizes the assembly around its shared envelope while keeping each part independently identifiable for inspection and iteration.",
+  "manufacturingAndFit": "Use the manifest bounding boxes and centroids as a first-pass packaging reference. Confirm interfaces, clearances, tolerances, and material choices against the authoritative CAD model before manufacture.",
+  "explodeNotes": "The exploded view separates components along their manifest-derived outward vectors to clarify the assembly relationship; the directions are visualization aids, not assembly trajectories.",
+  "parts": [
+    {
+      "partId": "Base Plate",
+      "role": "Assembly component: Base Plate.",
+      "designNotes": "Bounding box [-0.03999999910593033, -0.02500000037252903, -0.004000000189989805] to [0.03999999910593033, 0.02500000037252903, 0.004000000189989805]; centroid [0.0, 0.0, 0.0]; outward explode vector [-0.6374914122990218, 0.0, -0.7704574610223451].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    },
+    {
+      "partId": "Mounting Bracket",
+      "role": "Assembly component: Mounting Bracket.",
+      "designNotes": "Bounding box [-0.029000000562518835, -0.014999999664723873, 0.003999998793005943] to [-0.021000000182539225, 0.014999999664723873, 0.036000000312924385]; centroid [-0.02500000037252903, 0.0, 0.019999999552965164]; outward explode vector [-0.9993666264577378, 0.0, 0.03558575448800062].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    },
+    {
+      "partId": "Shaft Pin",
+      "role": "Assembly component: Shaft Pin.",
+      "designNotes": "Bounding box [0.01500489329919219, -0.004998776596039534, 0.003999998793005943] to [0.024999999441206455, 0.004998776596039534, 0.036000000312924385]; centroid [0.020034964580025353, -3.639280019531763e-20, 0.019999999552965164]; outward explode vector [0.9558678105987711, -7.439918849000495e-18, 0.2937970875640396].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    }
+  ]
+}

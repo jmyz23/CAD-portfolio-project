@@ -1,0 +1,34 @@
+{
+  "assemblyId": "second_assembly",
+  "title": "Second Assembly",
+  "summary": "A 4-part assembly comprising Carrier Plate, Guide Roller, Spacer Boss, Support Tower.",
+  "designIntent": "The component layout organizes the assembly around its shared envelope while keeping each part independently identifiable for inspection and iteration.",
+  "manufacturingAndFit": "Use the manifest bounding boxes and centroids as a first-pass packaging reference. Confirm interfaces, clearances, tolerances, and material choices against the authoritative CAD model before manufacture.",
+  "explodeNotes": "The exploded view separates components along their manifest-derived outward vectors to clarify the assembly relationship; the directions are visualization aids, not assembly trajectories.",
+  "parts": [
+    {
+      "partId": "Carrier Plate",
+      "role": "Assembly component: Carrier Plate.",
+      "designNotes": "Bounding box [-0.054999999701976776, -0.035999998450279236, -0.004999999888241291] to [0.054999999701976776, 0.035999998450279236, 0.004999999888241291]; centroid [0.0, 0.0, 0.0]; outward explode vector [-0.6116711952264589, -0.25587287497008476, -0.748590288999783].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    },
+    {
+      "partId": "Guide Roller",
+      "role": "Assembly component: Guide Roller.",
+      "designNotes": "Bounding box [0.019004921428859234, -0.016998769715428352, 0.005000000819563866] to [0.03700000047683716, 0.0009987689554691315, 0.04299999959766865]; centroid [0.028047121310343294, -0.00800000037997961, 0.024000000208616257]; outward explode vector [0.6317542410600826, -0.7333563191732837, 0.2511475423555085].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    },
+    {
+      "partId": "Spacer Boss",
+      "role": "Assembly component: Spacer Boss.",
+      "designNotes": "Bounding box [-0.0009950068779289722, 0.019001248758286238, 0.01000000024214387] to [0.010999999940395355, 0.030998751986771822, 0.01800000062212348]; centroid [0.005038709564870524, 0.02500000037252903, 0.014000000432133675]; outward explode vector [-0.48089186037178666, 0.846019494859475, -0.23020432868623616].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    },
+    {
+      "partId": "Support Tower",
+      "role": "Assembly component: Support Tower.",
+      "designNotes": "Bounding box [-0.03900000173598528, -0.019000000320374966, 0.005000000819563866] to [-0.025000001303851604, 0.029000000096857548, 0.04299999959766865]; centroid [-0.03200000151991844, 0.004999999888241291, 0.024000000208616257]; outward explode vector [-0.9940948682559607, -0.031471572394620284, 0.10385053219976413].",
+      "assemblyNote": "Review this component's mating faces and clearance with adjacent parts in the source CAD assembly."
+    }
+  ]
+}
