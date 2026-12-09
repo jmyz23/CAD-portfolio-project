@@ -4,6 +4,7 @@ anyio==4.16.0
 cascadio==0.1.1
 click==8.5.1
 fastapi==0.165.2
+google-genai>=1.0.0
 h11==0.16.0
 idna==3.21
 iniconfig==2.3.1

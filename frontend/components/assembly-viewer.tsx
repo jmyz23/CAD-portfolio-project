@@ -4,7 +4,7 @@ import { Canvas, ThreeEvent, useThree } from "@react-three/fiber";
 import { Grid, OrbitControls, useGLTF } from "@react-three/drei";
 import { Suspense, useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
-import type { CaseStudy } from "@/types/case-study";
+import { parseCaseStudy, type CaseStudy } from "@/types/case-study";
 
 type Vector3 = [number, number, number];
 type Bounds3 = { min: Vector3; max: Vector3 };
@@ -12,8 +12,17 @@ type Part = { id: string; name: string; bounding_box: Bounds3; centroid: Vector3
 type Manifest = { part_count: number; bounding_box: Bounds3; centroid: Vector3; parts: Part[] };
 type Assembly = { id: string; name: string; glb: string; manifest: string };
 type AssemblyRegistry = { defaultId: string; assemblies: Assembly[] };
+type GalleryEntry = { assembly: Assembly; manifest: Manifest | null; caseStudy: CaseStudy | null; caseStudyError: string | null };
 
 type ViewPreset = "iso" | "front" | "top" | "side";
+
+function parseCaseStudyResult(value: unknown, assemblyId: string, partIds: string[]) {
+  try {
+    return { caseStudy: parseCaseStudy(value, assemblyId, partIds), error: null };
+  } catch (reason) {
+    return { caseStudy: null, error: reason instanceof Error ? reason.message : String(reason) };
+  }
+}
 
 function CameraSetup({ bounds, centroid, preset }: { bounds: Bounds3; centroid: Vector3; preset: ViewPreset }) {
   const { camera } = useThree();
@@ -112,9 +121,12 @@ function Model({ assembly, manifest, selected, explode, hiddenPartIds, isolatedP
 
 export default function AssemblyViewer() {
   const [registry, setRegistry] = useState<AssemblyRegistry | null>(null);
+  const [galleryEntries, setGalleryEntries] = useState<GalleryEntry[]>([]);
+  const [view, setView] = useState<"gallery" | "workstation">("gallery");
   const [activeAssemblyId, setActiveAssemblyId] = useState<string | null>(null);
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [caseStudy, setCaseStudy] = useState<CaseStudy | null>(null);
+  const [caseStudyError, setCaseStudyError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [explode, setExplode] = useState(0);
@@ -128,28 +140,59 @@ export default function AssemblyViewer() {
       .then((response) => { if (!response.ok) throw new Error("Could not load assembly registry"); return response.json(); })
       .then((data: AssemblyRegistry) => {
         setRegistry(data);
-        setActiveAssemblyId(data.assemblies.some((item) => item.id === data.defaultId) ? data.defaultId : data.assemblies[0]?.id ?? null);
       })
       .catch((reason: Error) => setError(reason.message));
   }, []);
+  useEffect(() => {
+    if (!registry) return;
+    let cancelled = false;
+    Promise.all(registry.assemblies.map(async (assembly): Promise<GalleryEntry> => {
+      const [manifest, caseStudy] = await Promise.all([
+        fetch(assembly.manifest).then((response) => response.ok ? response.json() as Promise<Manifest> : null).catch(() => null),
+        fetch(`/models/${encodeURIComponent(assembly.id)}.case-study.json`).then((response) => response.ok ? response.json() as Promise<unknown> : null).catch(() => null),
+      ]);
+      const parsed = manifest && caseStudy !== null
+        ? parseCaseStudyResult(caseStudy, assembly.id, manifest.parts.map((part) => part.id))
+        : { caseStudy: null, error: null };
+      return { assembly, manifest, caseStudy: parsed.caseStudy, caseStudyError: parsed.error };
+    })).then((entries) => { if (!cancelled) setGalleryEntries(entries); });
+    return () => { cancelled = true; };
+  }, [registry]);
   const activeAssembly = registry?.assemblies.find((item) => item.id === activeAssemblyId) ?? null;
   useEffect(() => {
-    if (!activeAssembly) return;
+    if (!activeAssembly || view !== "workstation") return;
     let cancelled = false;
-    fetch(activeAssembly.manifest)
-      .then((response) => { if (!response.ok) throw new Error(`Could not load ${activeAssembly.name} manifest`); return response.json(); })
-      .then((data: Manifest) => { if (!cancelled) setManifest(data); })
+    Promise.all([
+      fetch(activeAssembly.manifest)
+        .then((response) => { if (!response.ok) throw new Error(`Could not load ${activeAssembly.name} manifest`); return response.json() as Promise<Manifest>; }),
+      fetch(`/models/${encodeURIComponent(activeAssembly.id)}.case-study.json`)
+        .then((response) => response.ok ? response.json() as Promise<unknown> : null)
+        .catch(() => null),
+    ])
+      .then(([data, rawCaseStudy]) => {
+        if (cancelled) return;
+        setManifest(data);
+        if (rawCaseStudy === null) {
+          setCaseStudy(null);
+          setCaseStudyError(null);
+          return;
+        }
+        const parsed = parseCaseStudyResult(rawCaseStudy, activeAssembly.id, data.parts.map((part) => part.id));
+        setCaseStudy(parsed.caseStudy);
+        setCaseStudyError(parsed.error);
+      })
       .catch((reason: Error) => { if (!cancelled) setError(reason.message); });
-    fetch(`/models/${encodeURIComponent(activeAssembly.id)}.case-study.json`)
-      .then((response) => response.ok ? response.json() as Promise<CaseStudy> : null)
-      .then((data) => { if (!cancelled) setCaseStudy(data); })
-      .catch(() => { if (!cancelled) setCaseStudy(null); });
     return () => { cancelled = true; };
-  }, [activeAssembly]);
+  }, [activeAssembly, view]);
   const part = manifest?.parts.find((entry) => entry.id === selected);
+  const selectedCasePart = part ? caseStudy?.parts.find((entry) => entry.partId === part.id) : undefined;
   const diagonal = useMemo(() => manifest ? Math.max(Math.hypot(...manifest.bounding_box.max.map((v, i) => v - manifest.bounding_box.min[i])), 0.001) : 1, [manifest]);
   return <main className="viewer-shell">
-    <header className="topbar"><a className="wordmark" href="#">Assembly Viewer</a><span className="topbar-note">ASSEMBLY · {activeAssembly?.name ?? "Loading"}</span><label className="assembly-picker-label" htmlFor="assembly-picker">MODEL</label><select id="assembly-picker" className="assembly-picker" value={activeAssemblyId ?? ""} onChange={(event) => { setManifest(null); setCaseStudy(null); setSelected(null); setExplode(0); setHiddenPartIds(new Set()); setIsolatedPartId(null); setViewPreset("iso"); setError(null); setActiveAssemblyId(event.target.value); }} disabled={!registry}>{registry?.assemblies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><span className="live-indicator">EDIT ASSEMBLY</span></header>
+    <header className="topbar"><button className="wordmark home-link" onClick={() => setView("gallery")}>Assembly Viewer</button><span className="topbar-note">{view === "gallery" ? "ENGINEERING PORTFOLIO" : `ASSEMBLY · ${activeAssembly?.name ?? "Loading"}`}</span>{view === "workstation" && <><label className="assembly-picker-label" htmlFor="assembly-picker">MODEL</label><select id="assembly-picker" className="assembly-picker" value={activeAssemblyId ?? ""} onChange={(event) => { setManifest(null); setCaseStudy(null); setCaseStudyError(null); setSelected(null); setExplode(0); setHiddenPartIds(new Set()); setIsolatedPartId(null); setViewPreset("iso"); setError(null); setActiveAssemblyId(event.target.value); }} disabled={!registry}>{registry?.assemblies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button className="assembly-picker home-link" onClick={() => setView("gallery")}>Assemblies</button><span className="live-indicator">3D WORKSTATION</span></>}</header>
+    {view === "gallery" ? <section className="assemblies-gallery">
+      <div className="gallery-heading"><p className="eyebrow">ENGINEERING PORTFOLIO</p><h1>Assemblies</h1><p>Browse interactive CAD assemblies and their engineering notes. Models are exported for browser-based inspection; no CAD software is required.</p></div>
+      {!registry ? <p className="gallery-status">Loading assemblies…</p> : <div className="assembly-cards">{galleryEntries.map(({ assembly, manifest: cardManifest, caseStudy: cardStudy, caseStudyError: cardStudyError }) => <article className="assembly-card" key={assembly.id}><div className="card-viewport"><span className="card-mark">3D</span><span className="card-part-count">{cardManifest ? `${cardManifest.part_count} COMPONENTS` : "ASSEMBLY"}</span></div><div className="card-body"><div className="card-kicker">ENGINEERING ASSEMBLY</div><h2>{cardStudy?.title ?? assembly.name}</h2><p>{cardStudy?.summary ?? "Interactive multi-part assembly with component inspection and exploded view."}</p>{cardStudy && <div className="card-notes"><strong>DESIGN INTENT</strong><p>{cardStudy.designIntent}</p></div>}{cardStudyError && <p className="case-study-error">Case-study data was ignored: {cardStudyError}</p>}<button className="open-assembly-button" onClick={() => { setManifest(null); setCaseStudy(null); setCaseStudyError(null); setSelected(null); setExplode(0); setHiddenPartIds(new Set()); setIsolatedPartId(null); setViewPreset("iso"); setError(null); setActiveAssemblyId(assembly.id); setView("workstation"); }}>Open 3D Workstation <span>↗</span></button></div></article>)}</div>}
+    </section> : <>
     <section className="heads-up">
       <div className="quick-views"><button onClick={() => { setExplode(0); setViewPreset("iso"); setViewRevision((value) => value + 1); }}>Reset / Iso</button><button onClick={() => setViewPreset("front")}>Front</button><button onClick={() => setViewPreset("top")}>Top</button><button onClick={() => setViewPreset("side")}>Side</button><button onClick={() => setExplode(explode === 0 ? 1 : 0)}>Explode Toggle</button><button onClick={() => setExplode(0)}>Reset Explode</button></div>
       <div className="hud-explode"><div className="explode-header"><span>EXPLODE ASSEMBLY</span><span className="explode-value">{Math.round(explode * 100)}%</span></div><input aria-label="Exploded view amount" type="range" min="0" max="1" step="0.01" value={explode} onChange={(event) => setExplode(Number(event.target.value))} /></div>
@@ -195,11 +238,13 @@ export default function AssemblyViewer() {
       <aside className="inspector" style={{ minWidth: 0, minHeight: 0, overflow: "hidden" }}>
         <div className="panel-title"><span>PropertyManager</span><span className="panel-index">{part ? "SELECTED" : "READY"}</span></div>
         <div className="details" style={{ minWidth: 0, minHeight: 0, flex: "1 1 auto", overflowY: "auto", overflowX: "hidden", overflowWrap: "anywhere" }}><p className="section-label">SELECTED COMPONENT</p>{part ? <><h2>{part.name}</h2><div className="detail-id">ID <span>{part.id}</span></div><div className="data-group"><span className="data-label">CENTROID · X / Y / Z</span><code>{part.centroid.map((v) => v.toFixed(4)).join(" / ")}</code></div><div className="data-group"><span className="data-label">BOUNDING BOX · MIN</span><code>{part.bounding_box.min.map((v) => v.toFixed(4)).join(" / ")}</code></div><div className="data-group"><span className="data-label">BOUNDING BOX · MAX</span><code>{part.bounding_box.max.map((v) => v.toFixed(4)).join(" / ")}</code></div><div className="data-group"><span className="data-label">DIMENSIONS · X / Y / Z</span><code>{part.bounding_box.max.map((v, i) => (v - part.bounding_box.min[i]).toFixed(4)).join(" / ")}</code></div></> : <p className="empty-selection">Select a component to inspect its dimensions.</p>}
-          {caseStudy && <section className="case-study-panel"><p className="section-label">DESIGN CASE STUDY</p><h3>{caseStudy.title}</h3><p>{caseStudy.summary}</p><div className="case-study-section"><strong>DESIGN INTENT</strong><p>{caseStudy.designIntent}</p></div><div className="case-study-section"><strong>MANUFACTURING &amp; FIT</strong><p>{caseStudy.manufacturingAndFit}</p></div><div className="case-study-section"><strong>EXPLODED VIEW</strong><p>{caseStudy.explodeNotes}</p></div>{part && caseStudy.parts.find((entry) => entry.partId === part.id) && <div className="selected-case-part"><strong>PART NOTES · {part.name}</strong><p>{caseStudy.parts.find((entry) => entry.partId === part.id)?.role}</p><p>{caseStudy.parts.find((entry) => entry.partId === part.id)?.designNotes}</p><p>{caseStudy.parts.find((entry) => entry.partId === part.id)?.assemblyNote}</p></div>}</section>}
+          {caseStudyError && <p className="case-study-error">Case-study data was ignored: {caseStudyError}</p>}
+          {caseStudy && <section className="case-study-panel"><p className="section-label">DESIGN CASE STUDY</p><h3>{caseStudy.title}</h3><p>{caseStudy.summary}</p><div className="case-study-section"><strong>DESIGN INTENT</strong><p>{caseStudy.designIntent}</p></div><div className="case-study-section"><strong>MANUFACTURING &amp; FIT</strong><p>{caseStudy.manufacturingAndFit}</p></div><div className="case-study-section"><strong>EXPLODED VIEW</strong><p>{caseStudy.explodeNotes}</p></div>{part && selectedCasePart && <div className="selected-case-part"><strong>PART NOTES · {part.name}</strong><p>{selectedCasePart.role}</p><p>{selectedCasePart.designNotes}</p><p>{selectedCasePart.assemblyNote}</p></div>}</section>}
         </div>
         <div className="panel-footer"><span>STEP → GLB</span><span>MM · MODEL SPACE</span></div>
       </aside>
     </section>
     <footer className="page-footer"><span>DESIGNED FOR DETAIL.</span><span>SELECT A PART TO INSPECT</span><span>CAD PORTFOLIO / 2026</span></footer>
+    </>}
   </main>;
 }

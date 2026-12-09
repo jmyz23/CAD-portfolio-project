@@ -1,27 +1,32 @@
-# CAD Portfolio Platform — Goals & Milestones
-
-## Project Goal
-Build an MVP engineering portfolio platform where students can showcase interactive 3D CAD (`.STEP`) assemblies directly in a browser without requiring logins.
-
-## Tech Stack & Environment
-- **Environment:** Linux (Ubuntu WSL2) natively at `~/cad-portfolio` (avoid Windows cross-filesystem paths in build/test commands).
-- **Backend:** Python (`backend/.venv`), FastAPI, `cascadio`, `trimesh`, `numpy`, `pytest`.
-- **Frontend:** Next.js (App Router, TypeScript, Tailwind CSS), `three`, `@react-three/fiber`, `@react-three/drei`, `lucide-react`.
-
 ## Milestones
 
 ### Milestone 1A: Deterministic `.STEP` to `.GLB` + Manifest Pipeline
-- Create `backend/pipeline/convert_step.py` as a CLI accepting `--input`, `--glb`, and `--manifest`.
-- Load `.STEP` files as a `trimesh.Scene` while keeping individual named meshes separate (never merge into a single mesh).
+- Provide `backend/pipeline/convert_step.py` as a CLI accepting `--input`, `--glb`, and `--manifest`.
+- Load `.STEP` files into a scene representation while keeping individual named meshes separate rather than merging into a single mesh.
 - Compute overall assembly bounding box and centroid, plus per-part `id`, `name`, `bounding_box` (`min` and `max` `[x, y, z]`), `centroid`, and normalized `explode_vector` (`[0, 0, 0]` when coincident).
-- Write `.GLB` and JSON manifest outputs; exit non-zero with a clear error message on missing, empty, or invalid inputs.
-- Add unit tests in `backend/tests/test_convert_step.py` and pass `backend/.venv/bin/pytest`.
+- Write `.GLB` and JSON manifest outputs, and exit non-zero with a clear error message on missing, empty, or invalid inputs.
+- Support unit tests in `backend/tests/test_convert_step.py` runnable via `backend/.venv/bin/pytest`.
 
-### Milestone 1B: Interactive 3D Assembly Viewer (Frontend)
-- Convert a sample `.STEP` file into `frontend/public/models/demo.glb` and `frontend/public/models/demo.json`.
-- Render the multi-mesh `.GLB` in Next.js using React Three Fiber with orbit/zoom controls, lighting, part selection/inspection, and exploded-view offsets driven by manifest `explode_vector` data.
-- Pass `npm run build` in `frontend/` and verify interactive rendering in the browser.
+### Milestone 1B: Interactive 3D Assembly Viewer & System-Metallic UI
+- Convert `.STEP` files into `.GLB` assets and JSON manifests (such as `frontend/public/models/demo.glb` and `demo.json`).
+- Render multi-mesh `.GLB` assemblies in Next.js using React Three Fiber with orbit, pan, and zoom controls, lighting, part selection/inspection, and exploded-view offsets driven by manifest `explode_vector` data.
+- Present a SolidWorks-style system-metallic interface with a feature tree, property inspector, and buildable Next.js frontend.
 
-### Milestone 2+: Backend API & Portfolio Features
-- Expose FastAPI endpoints for uploading/converting `.STEP` models and serving manifests/assets.
-- Add project case-study metadata and multi-model browsing/sharing features on top of the 3D viewer.
+### Milestone 2: Multi-Assembly Support & Camera/Grid Framing
+- Support multiple assemblies via `frontend/public/models/assemblies.json` and paired `.glb` / `.json` assets across different part counts, scales, and layouts.
+- Switch active assemblies cleanly in the viewer while resetting selection and explode state and recomputing camera framing, clipping planes, and `OrbitControls` target around each assembly's `centroid` and `bounding_box`.
+- Keep the reference grid horizontal on the `XZ` plane with smooth over-the-top vertical rotation without pole locking.
+
+### Milestone 3: Schema-Enforced LLM Case Studies
+- Define a single canonical `CaseStudy` schema (`assemblyId`, `title`, `summary`, `designIntent`, `manufacturingAndFit`, `explodeNotes`, and per-part entries keyed by `partId` with `role`, `designNotes`, and `assemblyNote`).
+- Generate static `frontend/public/models/<id>.case-study.json` files ahead of time through a single model-agnostic generator adapter so providers or model tiers can be swapped without changing the schema or viewer.
+- Display case-study content in the inspector and highlight or link part-specific notes when a part is selected, with safe fallbacks when a case study is absent.
+
+### Milestone 4: CAD Navigation & Portfolio Polish
+- Provide standard CAD camera view presets (*Isometric*, *Front*, *Top*, *Side*) around the active assembly target while preserving zoom distance on view switches and keeping selection/visibility changes decoupled from layout shifts and camera resets.
+- Provide clear, legible per-part visibility toggles and isolate / show-all controls in the feature tree, resetting visibility/isolation state when switching assemblies.
+- Pass TypeScript type-checking (`./node_modules/.bin/tsc --noEmit`), linting (`npm run lint`), and production builds (`npm run build`), with clear setup and usage documentation.
+
+### Milestone 5: Assemblies Home & Zero-SolidWorks Gallery
+- Provide an Assemblies Home / gallery view so visitors or SolidWorks users can browse assemblies, read static manifest and case-study summaries, and open any assembly in the 3D workstation without SolidWorks installed or running.
+- Render lightweight assembly cards from existing static manifest and `.case-study.json` metadata without mounting multiple concurrent WebGL canvases, and allow switching smoothly between the home view and the single-screen 3D workstation.
