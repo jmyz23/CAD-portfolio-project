@@ -9,3 +9,7 @@
 - Keep individual parts/sub-assemblies as separate named meshes when converting `.STEP` to `.GLB` (do not merge into one mesh).
 - Keep public showcase routes (`/p/[slug]`) accessible without login.
 - Match backend Pydantic models and frontend TypeScript interfaces.
+
+## Project Roadmap & Milestones
+- Always check `MILESTONES.md` for project goals, architecture constraints, and current milestone requirements before making changes.
+- Keep work scoped to the active milestone unless explicitly asked to expand scope.
