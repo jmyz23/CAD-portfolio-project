@@ -9,6 +9,8 @@ type Vector3 = [number, number, number];
 type Bounds3 = { min: Vector3; max: Vector3 };
 type Part = { id: string; name: string; bounding_box: Bounds3; centroid: Vector3; explode_vector: Vector3 };
 type Manifest = { part_count: number; bounding_box: Bounds3; centroid: Vector3; parts: Part[] };
+type Assembly = { id: string; name: string; glb: string; manifest: string };
+type AssemblyRegistry = { defaultId: string; assemblies: Assembly[] };
 
 function CameraSetup({ bounds, centroid }: { bounds: Bounds3; centroid: Vector3 }) {
   const { camera } = useThree();
@@ -16,7 +18,9 @@ function CameraSetup({ bounds, centroid }: { bounds: Bounds3; centroid: Vector3 
     const extents = bounds.max.map((v, i) => v - bounds.min[i]);
     const diagonal = Math.hypot(...extents);
     const span = Math.max(diagonal, 0.001);
-    camera.position.set(centroid[0] + span * 1.7, centroid[1] + span * 1.3, centroid[2] + span * 1.8);
+    camera.up.set(0, 1, 0);
+    const radius = span / 2;
+    camera.position.set(centroid[0] + radius * 0.75, centroid[1] + radius * 0.6, centroid[2] + radius * 0.75);
     // Three.js camera clipping is configured imperatively after the manifest loads.
     // eslint-disable-next-line react-hooks/immutability
     camera.near = Math.max(span / 1000, 0.00001);
@@ -26,8 +30,18 @@ function CameraSetup({ bounds, centroid }: { bounds: Bounds3; centroid: Vector3 
   return null;
 }
 
-function Model({ manifest, selected, explode, onSelect }: { manifest: Manifest; selected: string | null; explode: number; onSelect: (id: string) => void }) {
-  const { scene } = useGLTF("/models/demo.glb");
+function InitialControlsTarget({ centroid }: { centroid: Vector3 }) {
+  const controls = useThree((state) => state.controls) as unknown as { target: THREE.Vector3; update: () => void } | null;
+  useEffect(() => {
+    if (!controls) return;
+    controls.target.set(...centroid);
+    controls.update();
+  }, [centroid, controls]);
+  return null;
+}
+
+function Model({ assembly, manifest, selected, explode, onSelect }: { assembly: Assembly; manifest: Manifest; selected: string | null; explode: number; onSelect: (id: string) => void }) {
+  const { scene } = useGLTF(assembly.glb);
   const clone = useMemo(() => {
     const copy = scene.clone(true);
     copy.traverse((node) => {
@@ -81,6 +95,8 @@ function Model({ manifest, selected, explode, onSelect }: { manifest: Manifest; 
 }
 
 export default function AssemblyViewer() {
+  const [registry, setRegistry] = useState<AssemblyRegistry | null>(null);
+  const [activeAssemblyId, setActiveAssemblyId] = useState<string | null>(null);
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
@@ -88,32 +104,47 @@ export default function AssemblyViewer() {
   const [treeOpen, setTreeOpen] = useState(true);
   const [viewRevision, setViewRevision] = useState(0);
   useEffect(() => {
-    fetch("/models/demo.json").then((response) => { if (!response.ok) throw new Error("Could not load assembly manifest"); return response.json(); })
-      .then((data: Manifest) => { setManifest(data); setSelected(data.parts[0]?.id ?? null); })
+    fetch("/models/assemblies.json")
+      .then((response) => { if (!response.ok) throw new Error("Could not load assembly registry"); return response.json(); })
+      .then((data: AssemblyRegistry) => {
+        setRegistry(data);
+        setActiveAssemblyId(data.assemblies.some((item) => item.id === data.defaultId) ? data.defaultId : data.assemblies[0]?.id ?? null);
+      })
       .catch((reason: Error) => setError(reason.message));
   }, []);
+  const activeAssembly = registry?.assemblies.find((item) => item.id === activeAssemblyId) ?? null;
+  useEffect(() => {
+    if (!activeAssembly) return;
+    let cancelled = false;
+    fetch(activeAssembly.manifest)
+      .then((response) => { if (!response.ok) throw new Error(`Could not load ${activeAssembly.name} manifest`); return response.json(); })
+      .then((data: Manifest) => { if (!cancelled) setManifest(data); })
+      .catch((reason: Error) => { if (!cancelled) setError(reason.message); });
+    return () => { cancelled = true; };
+  }, [activeAssembly]);
   const part = manifest?.parts.find((entry) => entry.id === selected);
   const diagonal = manifest ? Math.max(Math.hypot(...manifest.bounding_box.max.map((v, i) => v - manifest.bounding_box.min[i])), 0.001) : 1;
   return <main className="viewer-shell">
-    <header className="topbar"><a className="wordmark" href="#">Assembly Viewer</a><span className="topbar-note">ASSEMBLY · Mounting assembly</span><span className="live-indicator">EDIT ASSEMBLY</span></header>
+    <header className="topbar"><a className="wordmark" href="#">Assembly Viewer</a><span className="topbar-note">ASSEMBLY · {activeAssembly?.name ?? "Loading"}</span><label className="assembly-picker-label" htmlFor="assembly-picker">MODEL</label><select id="assembly-picker" className="assembly-picker" value={activeAssemblyId ?? ""} onChange={(event) => { setManifest(null); setSelected(null); setExplode(0); setError(null); setActiveAssemblyId(event.target.value); }} disabled={!registry}>{registry?.assemblies.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><span className="live-indicator">EDIT ASSEMBLY</span></header>
     <section className="heads-up">
       <div className="quick-views"><button onClick={() => { setExplode(0); setViewRevision((value) => value + 1); }}>Reset / Iso</button><button onClick={() => setExplode(explode === 0 ? 1 : 0)}>Explode Toggle</button><button onClick={() => setExplode(0)}>Reset Explode</button></div>
       <div className="hud-explode"><div className="explode-header"><span>EXPLODE ASSEMBLY</span><span className="explode-value">{Math.round(explode * 100)}%</span></div><input aria-label="Exploded view amount" type="range" min="0" max="1" step="0.01" value={explode} onChange={(event) => setExplode(Number(event.target.value))} /></div>
     </section>
     <section className="workspace">
-      <aside className="feature-tree"><div className="tree-title">FeatureManager Design Tree</div><div className="tree-content"><div className="tree-root">▾ <span className="tree-icon">▱</span> Mounting assembly (Default&lt;As Machined&gt;)</div><button className="tree-branch" onClick={() => setTreeOpen(!treeOpen)}>{treeOpen ? "▾" : "▸"} <span>Components</span> <small>{manifest?.parts.length ?? 0}</small></button>{treeOpen && manifest?.parts.map((item, index) => <button key={item.id} className={`tree-part ${selected === item.id ? "active" : ""}`} onClick={() => setSelected(item.id)}><span className="tree-indent" />{selected === item.id ? "◈" : "◇"}<span>{item.name}</span><small>0{index + 1}</small></button>)}</div></aside>
+      <aside className="feature-tree"><div className="tree-title">FeatureManager Design Tree</div><div className="tree-content"><div className="tree-root">▾ <span className="tree-icon">▱</span> {activeAssembly?.name ?? "Assembly"}</div><button className="tree-branch" onClick={() => setTreeOpen(!treeOpen)}>{treeOpen ? "▾" : "▸"} <span>Components</span> <small>{manifest?.parts.length ?? 0}</small></button>{treeOpen && manifest?.parts.map((item, index) => <button key={item.id} className={`tree-part ${selected === item.id ? "active" : ""}`} onClick={() => setSelected(item.id)}><span className="tree-indent" />{selected === item.id ? "◈" : "◇"}<span>{item.name}</span><small>0{index + 1}</small></button>)}</div></aside>
       <div className="stage">
-        <div className="stage-heading"><div><p className="eyebrow">GRAPHICS AREA</p><h1>Mounting assembly</h1></div><span className="part-count">{manifest?.part_count ?? "—"} COMPONENTS</span></div>
+        <div className="stage-heading"><div><p className="eyebrow">GRAPHICS AREA</p><h1>{activeAssembly?.name ?? "Assembly"}</h1></div><span className="part-count">{manifest?.part_count ?? "—"} COMPONENTS</span></div>
         <div className="canvas-wrap">
-          {error ? <div className="load-message">{error}</div> : !manifest ? <div className="load-message">Loading assembly…</div> : <Canvas className="touch-none select-none" key={viewRevision} gl={{ alpha: true }} camera={{ position: [manifest.centroid[0] + diagonal * 1.7, manifest.centroid[1] + diagonal * 1.3, manifest.centroid[2] + diagonal * 1.8], fov: 38 }} dpr={[1, 2]}>
+          {error ? <div className="load-message">{error}</div> : !manifest || !activeAssembly ? <div className="load-message">Loading assembly…</div> : <Canvas className="touch-none select-none" key={`${activeAssembly.id}-${viewRevision}`} gl={{ alpha: true }} camera={{ position: [manifest.centroid[0] + diagonal * 0.375, manifest.centroid[1] + diagonal * 0.3, manifest.centroid[2] + diagonal * 0.375], fov: 35 }} dpr={[1, 2]}>
             <CameraSetup bounds={manifest.bounding_box} centroid={manifest.centroid} />
             <hemisphereLight args={["#ffffff", "#b8c4d4", 1.8]} />
             <ambientLight intensity={0.75} />
             <directionalLight position={[4, 6, 5]} intensity={2.0} castShadow shadow-normalBias={0.02} />
             <directionalLight position={[-4, 2, -5]} intensity={0.9} />
-            <Grid position={[manifest.centroid[0], manifest.centroid[1], manifest.bounding_box.min[2]]} rotation={[Math.PI / 2, 0, 0]} args={[diagonal * 5, diagonal * 5]} cellSize={diagonal / 32} cellThickness={0.7} sectionSize={diagonal / 8} sectionThickness={1.35} cellColor="#aeb9c7" sectionColor="#8795a6" infiniteGrid fadeDistance={5} fadeStrength={0.5} />
-            <Suspense fallback={null}><Model manifest={manifest} selected={selected} explode={explode} onSelect={setSelected} /></Suspense>
-            <OrbitControls makeDefault target={manifest.centroid} enableRotate={true} enableZoom={true} enablePan={true} enableDamping={true} dampingFactor={0.08} minPolarAngle={0.02} maxPolarAngle={Math.PI - 0.02} minDistance={Math.max(diagonal * 0.2, 0.001)} maxDistance={Math.max(diagonal * 100, diagonal * 2)} />
+            <Grid position={[manifest.centroid[0], manifest.bounding_box.min[1], manifest.centroid[2]]} args={[diagonal * 5, diagonal * 5]} cellSize={diagonal / 32} cellThickness={0.7} sectionSize={diagonal / 8} sectionThickness={1.35} cellColor="#aeb9c7" sectionColor="#8795a6" infiniteGrid fadeDistance={6} fadeStrength={0.4} />
+            <Suspense fallback={null}><Model key={activeAssembly.id} assembly={activeAssembly} manifest={manifest} selected={selected} explode={explode} onSelect={setSelected} /></Suspense>
+            <OrbitControls makeDefault target={manifest.centroid} enableRotate={true} enableZoom={true} enablePan={true} enableDamping={true} dampingFactor={0.07} minPolarAngle={0.05} maxPolarAngle={Math.PI - 0.05} minDistance={Math.max(diagonal * 0.2, 0.001)} maxDistance={Math.max(diagonal * 100, diagonal * 2)} />
+            <InitialControlsTarget centroid={manifest.centroid} />
           </Canvas>}
           <div className="axis-tag">X <i /> Y <i /> Z</div><div className="canvas-hint">DRAG TO ORBIT <span>·</span> SCROLL TO ZOOM</div>
         </div>

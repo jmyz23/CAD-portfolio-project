@@ -1,0 +1,17 @@
+{
+  "defaultId": "demo",
+  "assemblies": [
+    {
+      "id": "demo",
+      "name": "Mounting Assembly",
+      "glb": "/models/demo.glb",
+      "manifest": "/models/demo.json"
+    },
+    {
+      "id": "second_assembly",
+      "name": "Carrier Assembly",
+      "glb": "/models/second_assembly.glb",
+      "manifest": "/models/second_assembly.json"
+    }
+  ]
+}
